@@ -14,6 +14,7 @@ import { InfoModals } from './components/InfoModals';
 import { Sun, Moon, HelpCircle, Info } from 'lucide-react';
 import { useTheme } from './utils/theme';
 import { forceUpdate, takeUpdateNotice } from './utils/forceUpdate';
+import { maskName } from './utils/maskName';
 
 const getInitialInput = (): BirthInput => {
   const now = new Date();
@@ -164,7 +165,7 @@ export function App() {
               <div className="shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-card border border-separator flex items-center justify-center text-2xl font-serif text-label2">
                 {userInfo.name.charAt(0)}
               </div>
-              <h1 className="min-w-0 truncate text-[40px] sm:text-[56px] leading-[0.95] font-light tracking-[-0.03em]">{userInfo.name}</h1>
+              <h1 className="min-w-0 truncate text-[40px] sm:text-[56px] leading-[0.95] font-light tracking-[-0.03em]">{maskName(userInfo.name)}</h1>
               <span className="shrink-0 pb-1 text-[15px] sm:text-lg text-label2">{userInfo.yinyangGender} · {userInfo.fiveElementElement}</span>
             </div>
             <div className="flex gap-2">

@@ -4,6 +4,7 @@ import { Image as ImageIcon, Pencil, Trash2, X, Download, History, Upload, Folde
 import html2canvas from 'html2canvas-pro';
 import { loadRecords, saveRecords, toRecord, NOTE_MAX, type SavedRecord } from '../utils/records';
 import { exportRecords, mergeRecords, parseBackupFile } from '../utils/backup';
+import { maskName } from '../utils/maskName';
 
 interface DataStorageManagerProps {
   currentChart: ZiweiChartData;
@@ -48,7 +49,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
     // 重存同一張盤時保留原本的備註
     const record = { ...toRecord(currentChart), note: records.find((r) => r.id === currentChart.id)?.note };
     applyRecords([record, ...records.filter((r) => r.id !== record.id)]);
-    setStatus({ kind: 'ok', text: `已儲存「${record.name}」` });
+    setStatus({ kind: 'ok', text: `已儲存「${maskName(record.name)}」` });
   };
 
   const startEditNote = (record: SavedRecord) => {
@@ -60,12 +61,12 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
     const note = noteDraft.trim().slice(0, NOTE_MAX) || undefined;
     applyRecords(records.map((r) => (r.id === record.id ? { ...r, note } : r)));
     setEditingId(null);
-    setStatus({ kind: 'ok', text: note ? `已更新「${record.name}」的備註` : `已清除「${record.name}」的備註` });
+    setStatus({ kind: 'ok', text: note ? `已更新「${maskName(record.name)}」的備註` : `已清除「${maskName(record.name)}」的備註` });
   };
 
   const handleDelete = (record: SavedRecord) => {
     applyRecords(records.filter((r) => r.id !== record.id));
-    setStatus({ kind: 'ok', text: `已刪除「${record.name}」` });
+    setStatus({ kind: 'ok', text: `已刪除「${maskName(record.name)}」` });
   };
 
   const handleClearAll = () => {
@@ -128,10 +129,10 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
       if (navigator.share && navigator.canShare) {
         canvas.toBlob(async (blob) => {
           if (!blob) return;
-          const file = new File([blob], `紫微命盤_${currentChart.userInfo.name}_${modeLabel}.png`, { type: 'image/png' });
+          const file = new File([blob], `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}.png`, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
             try {
-              await navigator.share({ title: `紫微命盤_${currentChart.userInfo.name}_${modeLabel}`, files: [file] });
+              await navigator.share({ title: `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}`, files: [file] });
             } catch {
               // 使用者關掉分享選單
             }
@@ -150,7 +151,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
     if (!previewImage) return;
     const link = document.createElement('a');
     link.href = previewImage;
-    link.download = `紫微命盤_${currentChart.userInfo.name}_${modeLabel}.png`;
+    link.download = `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}.png`;
     link.click();
   };
 
@@ -188,7 +189,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
                 >
                   <span className={`${circleIcon} font-serif text-[17px]`}>{r.name.charAt(0)}</span>
                   <span className="min-w-0">
-                    <span className="block text-[17px] text-label truncate">{r.name}</span>
+                    <span className="block text-[17px] text-label truncate">{maskName(r.name)}</span>
                     <span className="block text-[13px] text-label3 truncate">{r.solarBirth} · {r.fiveElementElement}</span>
                     {r.note && editingId !== r.id && (
                       <span className="block text-[13px] text-label2 line-clamp-2 whitespace-pre-line">{r.note}</span>
@@ -200,7 +201,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
                 <button
                   type="button"
                   onClick={() => (editingId === r.id ? setEditingId(null) : startEditNote(r))}
-                  aria-label={`${r.note ? '編輯' : '新增'} ${r.name} 的備註`}
+                  aria-label={`${r.note ? '編輯' : '新增'} ${maskName(r.name)} 的備註`}
                   aria-expanded={editingId === r.id}
                   title={r.note ? '編輯備註' : '新增備註'}
                   className={`shrink-0 w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer active:bg-fill ${
@@ -212,7 +213,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
                 <button
                   type="button"
                   onClick={() => handleDelete(r)}
-                  aria-label={`刪除 ${r.name}`}
+                  aria-label={`刪除 ${maskName(r.name)}`}
                   className="shrink-0 w-10 h-10 rounded-full border border-separator flex items-center justify-center text-label3 hover:text-danger hover:border-danger/40 active:bg-fill transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -227,7 +228,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
                       maxLength={NOTE_MAX}
                       rows={3}
                       autoFocus
-                      aria-label={`${r.name} 的備註`}
+                      aria-label={`${maskName(r.name)} 的備註`}
                       placeholder="例如：2024 換工作、2019 結婚"
                       className="w-full resize-y rounded-[14px] bg-card px-3 py-2 text-[15px] text-label placeholder:text-label3 outline-none focus:ring-2 focus:ring-accent"
                     />
@@ -313,7 +314,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
             </div>
             <p className="px-5 pb-2 text-[13px] text-label3">手機上長按圖片即可存到照片</p>
             <div className="px-4 overflow-y-auto flex-1 flex justify-center">
-              <img src={previewImage} alt={`紫微命盤_${currentChart.userInfo.name}_${modeLabel}`} className="max-w-full h-auto rounded-2xl" />
+              <img src={previewImage} alt={`紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}`} className="max-w-full h-auto rounded-2xl" />
             </div>
             <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button type="button" onClick={handleDownloadDirect} className={`w-full ${pillPrimary} flex items-center justify-center gap-2`}>

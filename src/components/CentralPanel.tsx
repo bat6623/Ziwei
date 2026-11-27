@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ZiweiChartData, ChartTabMode } from '../types/ziwei';
 import { MUTAGEN_COLOR, FLOW_LEVEL_COLOR } from './chartColors';
+import { maskName } from '../utils/maskName';
 
 interface CentralPanelProps {
   data: ZiweiChartData;
@@ -45,7 +46,7 @@ export const CentralPanel: React.FC<CentralPanelProps> = ({ data, mode, onShift 
       </h2>
 
       <div className="flex flex-wrap justify-between gap-x-2">
-        <span><span className="text-label3">姓名：</span>{userInfo.name}</span>
+        <span><span className="text-label3">姓名：</span>{maskName(userInfo.name)}</span>
         <span className="font-medium">{userInfo.yinyangGender} {userInfo.fiveElementElement}</span>
       </div>
       <Row label="真太陽時">{userInfo.trueSolarBirth}</Row>

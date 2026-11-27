@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { loadRecords, RECORDS_CHANGED, type SavedRecord } from '../utils/records';
+import { maskName } from '../utils/maskName';
 
 interface RecentChartsProps {
   currentId: string;
@@ -39,7 +40,7 @@ export const RecentCharts: React.FC<RecentChartsProps> = ({ currentId, onLoadRec
               type="button"
               onClick={() => onLoadRecord(r)}
               aria-current={active ? 'true' : undefined}
-              title={`${r.name}・${r.solarBirth}`}
+              title={`${maskName(r.name)}・${r.solarBirth}`}
               className={`shrink-0 h-9 max-w-[11rem] pl-1 pr-3.5 rounded-full flex items-center gap-2 text-[14px] transition-colors cursor-pointer ${
                 active
                   ? 'bg-panel text-white dark:bg-accent dark:text-on-accent'
@@ -53,7 +54,7 @@ export const RecentCharts: React.FC<RecentChartsProps> = ({ currentId, onLoadRec
               >
                 {r.name.charAt(0)}
               </span>
-              <span className="truncate">{r.name}</span>
+              <span className="truncate">{maskName(r.name)}</span>
               <span className={`shrink-0 text-[12px] ${active ? 'text-white/70 dark:text-on-accent/70' : 'text-label3'}`}>
                 {r.solarBirth.slice(0, 4)}
               </span>

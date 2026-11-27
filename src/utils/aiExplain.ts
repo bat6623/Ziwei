@@ -188,7 +188,11 @@ async function geminiError(res: Response): Promise<AiExplainError> {
   if (res.status === 400 && /api key/i.test(msg)) return new AiExplainError('auth', '金鑰不正確，請重新貼上');
   if (res.status === 401 || res.status === 403) return new AiExplainError('permission', '這把金鑰沒有使用權限，請到 Google AI Studio 確認');
   if (res.status === 404) return new AiExplainError('model', `這個模型不能用，請換一個${msg ? `（Google：${msg}）` : ''}`);
-  if (res.status === 429) return new AiExplainError('rate', '使用太頻繁或免費額度用完，稍等一下再試');
+  if (res.status === 429) {
+    // 免費方案通常不含 Pro / 預覽版模型 (Google 會回 limit: 0)
+    if (/limit:\s*0\b/i.test(msg)) return new AiExplainError('model', '這個模型不在你的免費額度內，請改選名稱有 Flash 的模型');
+    return new AiExplainError('rate', `使用太頻繁或額度用完，稍等一下再試，或改選 Flash 模型${msg ? `（Google：${msg.slice(0, 160)}）` : ''}`);
+  }
   if (res.status >= 500) return new AiExplainError('overloaded', 'AI 服務暫時忙碌，請過一會兒再試');
   return new AiExplainError('other', `AI 服務回傳錯誤（${res.status}）${msg ? `：${msg}` : ''}`);
 }
