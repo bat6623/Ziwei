@@ -12,6 +12,8 @@ interface ZiweiGridProps {
   onModeChange?: (mode: ChartTabMode) => void;
   /** 選取的宮位變了就通知 (AI 解說要知道) */
   onSelectedChange?: (branch: EarthlyBranch | null) => void;
+  /** 從外面 (例如年份時間線) 要求選某一宮；n 每次加 1，同一宮再要求一次也會生效 */
+  selectRequest?: { branch: EarthlyBranch; n: number } | null;
 }
 
 const MODES: { key: ChartTabMode; label: string }[] = [
@@ -90,7 +92,7 @@ function usePalaceRects(ref: React.RefObject<HTMLDivElement | null>) {
 
 interface Line { from: EarthlyBranch; to: EarthlyBranch; color: string; label?: string; arrow?: boolean; solid?: boolean }
 
-export const ZiweiGrid: React.FC<ZiweiGridProps> = ({ data, mode, onShift, onModeChange, onSelectedChange }) => {
+export const ZiweiGrid: React.FC<ZiweiGridProps> = ({ data, mode, onShift, onModeChange, onSelectedChange, selectRequest }) => {
   const mingBranch = (data.palaces.find((p) => p.name === '命宮') || data.palaces[0]).branch;
   const [selectedBranch, setSelectedBranch] = useState<EarthlyBranch | null>(mingBranch);
   const [prevChartId, setPrevChartId] = useState<string>(data.id);
@@ -98,6 +100,11 @@ export const ZiweiGrid: React.FC<ZiweiGridProps> = ({ data, mode, onShift, onMod
   if (prevChartId !== data.id) {
     setPrevChartId(data.id);
     setSelectedBranch(mingBranch);
+  }
+  const [prevRequest, setPrevRequest] = useState(selectRequest);
+  if (prevRequest !== selectRequest) {
+    setPrevRequest(selectRequest);
+    if (selectRequest) setSelectedBranch(selectRequest.branch);
   }
   useEffect(() => { onSelectedChange?.(selectedBranch); }, [selectedBranch, onSelectedChange]);
   const wrapRef = useRef<HTMLDivElement>(null);

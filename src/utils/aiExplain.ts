@@ -122,34 +122,92 @@ export function buildChartContext(chart: ZiweiChartData, mode: ChartTabMode, sel
   return lines.join('\n');
 }
 
-/** 依目前畫面決定要 AI 回答什麼 */
-export function buildQuestion(chart: ZiweiChartData, mode: ChartTabMode, selected: EarthlyBranch | null): string {
-  const s = selected ? chart.palaces.find((p) => p.branch === selected) : null;
+/** 常用問題：只看某一方面 (對應的宮位一起告訴 AI) */
+export const TOPICS = [
+  { id: 'work', label: '工作', palace: '官祿' },
+  { id: 'love', label: '感情', palace: '夫妻' },
+  { id: 'money', label: '金錢', palace: '財帛' },
+  { id: 'health', label: '健康', palace: '疾厄' },
+] as const;
+export type TopicId = (typeof TOPICS)[number]['id'];
+
+/** 依目前畫面決定要 AI 回答什麼：只講所選時程的重點 */
+export function buildQuestion(chart: ZiweiChartData, mode: ChartTabMode, selected: EarthlyBranch | null, topicId: TopicId | null = null): string {
+  const topic = TOPICS.find((t) => t.id === topicId);
+  const s = !topic && selected ? chart.palaces.find((p) => p.branch === selected) : null;
+  const flow = chart.userInfo.activeFlowCycleInfo;
+  const scope = flow ? `所選時程（${flow}）` : '本命盤';
   const focus = [
-    s ? `重點放在使用者點選的「${s.name}」和它的三方四正` : '先看命宮和整體格局',
-    chart.userInfo.activeFlowCycleInfo ? `再說明所選流運（${chart.userInfo.activeFlowCycleInfo}）帶來的變化` : '',
-    mode === 'feixing' && s ? `也解釋「${s.name}」宮干飛化到各宮的意思` : '',
-    mode === 'sihua' ? '也解釋生年四化與各宮自化代表的意思' : '',
+    topic ? `只看「${topic.label}」這方面（${topic.palace}宮和它的三方四正）` : '',
+    s ? `只看「${s.name}」這方面` : '',
+    mode === 'feixing' && s ? `可參考「${s.name}」宮干飛化` : '',
+    mode === 'sihua' ? (flow ? '可參考這段時間的四化' : '可參考生年四化') : '',
   ].filter(Boolean).join('，');
-  return `請解說這張紫微斗數命盤目前畫面。${focus}。`;
+  return [
+    `只解說${scope}的重點${focus ? `，${focus}` : ''}。`,
+    flow
+      ? '不要講個性、本命格局或其他時段，只講這段時間會遇到什麼、要把握什麼、要留意什麼。'
+      : '只講命盤最重要的幾個特點，不要逐宮介紹。',
+  ].join('');
+}
+
+// ---------- 對話與解說紀錄 ----------
+
+export interface Turn {
+  role: 'user' | 'model';
+  text: string;
+}
+
+/** 同一個畫面 + 同一個問題 = 同一段對話 */
+export const threadKey = (context: string, question: string) => `${question}\n${context}`;
+
+const THREADS_KEY = 'ziwei_ai_threads';
+const THREADS_MAX = 30; // 只留最近 30 段，避免塞爆瀏覽器空間
+
+export type Threads = Record<string, { turns: Turn[]; at: number }>;
+
+export function loadThreads(): Threads {
+  try {
+    const raw = localStorage.getItem(THREADS_KEY);
+    return raw ? (JSON.parse(raw) as Threads) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 存一段完成的對話；回傳整理後 (超過上限就刪最舊的) 的全部紀錄 */
+export function saveThread(key: string, turns: Turn[]): Threads {
+  const all = { ...loadThreads(), [key]: { turns, at: Date.now() } };
+  const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, THREADS_MAX);
+  const next = Object.fromEntries(keep);
+  try {
+    localStorage.setItem(THREADS_KEY, JSON.stringify(next));
+  } catch {
+    // 存不了 (無痕模式等) 就只留在這次開啟的頁面
+  }
+  return next;
 }
 
 const SYSTEM_PROMPT = `你是紫微斗數老師，替一般人看懂命盤。
 
 寫作方式：
-- 一律用繁體中文。用字簡單，像跟朋友聊天；用到術語（例如化忌、三方四正、空宮）時，用一句白話順便解釋。
+- 一律用繁體中文。用字簡單，盡量不用術語；非用不可時，用幾個字白話帶過。
 - 只根據使用者提供的命盤資料解說，不要自己補星曜或改宮位。資料沒有的就不要說；不確定的說法就直接講不確定。
 - 不同門派說法不一樣的地方，用「一般說法是…」帶過，不要講成定論。
 - 不要嚇人，也不要打包票。健康、法律、投資方面只給方向，提醒找專業人士。
 - 結尾加一行：命盤是參考，不是定數。
 
 格式（會直接顯示在手機上）：
-- 用「## 」當小標題，最多 4 個。
-- 重點用「- 」條列，每點 1～2 句。可以用 **粗體** 標出關鍵字。
+- 只回答使用者問的範圍，不要開場白、不要總結全盤、不要延伸到沒問的事。
+- 用「## 」當小標題，最多 3 個。
+- 重點用「- 」條列，每點 1 句，每段最多 3 點。可以用 **粗體** 標出關鍵字。
 - 不要用表格、程式碼、連結、表情符號。
-- 全文大約 600～900 字。
+- 全文大約 200～350 字。
 
-建議的段落：一句話總結 → 個性與優勢 → 要留意的地方 → （有選流運時）這段時間的重點。`;
+段落：把握的機會 → 要留意的地方 → 建議怎麼做。
+
+使用者追問時：直接回答那個問題，範圍一樣只限所選時程，約 100～250 字，不用小標題。
+追問跟命盤無關時，簡短說明這裡只解說命盤。`;
 
 
 export type AiErrorKind = 'auth' | 'permission' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'model' | 'other';
@@ -260,7 +318,7 @@ function explainWithGemini(
   apiKey: string,
   model: string,
   context: string,
-  question: string,
+  turns: Turn[],
   onText: (fullText: string) => void,
 ): ExplainHandle {
   const controller = new AbortController();
@@ -273,7 +331,11 @@ function explainWithGemini(
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts: [{ text: `${question}\n\n<命盤資料>\n${context}\n</命盤資料>` }] }],
+          // 第一句問題附上命盤資料，之後的追問照順序接上
+          contents: turns.map((t, i) => ({
+            role: t.role,
+            parts: [{ text: i === 0 ? `${t.text}\n\n<命盤資料>\n${context}\n</命盤資料>` : t.text }],
+          })),
           generationConfig: { maxOutputTokens: 8000 },
         }),
       });
@@ -329,8 +391,8 @@ function explainWithGemini(
 export function explainChart(
   settings: AiSettings,
   context: string,
-  question: string,
+  turns: Turn[],
   onText: (fullText: string) => void,
 ): ExplainHandle {
-  return explainWithGemini(settings.geminiKey, settings.geminiModel, context, question, onText);
+  return explainWithGemini(settings.geminiKey, settings.geminiModel, context, turns, onText);
 }

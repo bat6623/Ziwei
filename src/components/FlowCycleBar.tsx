@@ -10,6 +10,8 @@ import {
   LUNAR_DAY_NAMES,
   LUNAR_MONTH_LABELS,
 } from '../utils/ziweiEngine';
+import { useCollapsed } from '../utils/useCollapsed';
+import { CollapseButton } from './CollapseButton';
 
 interface FlowCycleBarProps {
   data: ZiweiChartData;
@@ -76,7 +78,9 @@ export const FlowCycleBar: React.FC<FlowCycleBarProps> = ({ data, mode, selectio
   const isToday = !!today && (['decadeKey', 'year', 'month', 'day', 'hour'] as const).every((k) => selection[k] === today[k]);
   const clearAll = () => onChange({ decadeKey: null, year: null, month: null, day: null, hour: null });
 
-  const pill = 'h-9 px-4 rounded-full text-[13px] sm:text-[14px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+  const [collapsed, toggle] = useCollapsed('flow');
+
+  const pill = 'h-9 px-3 sm:px-4 shrink-0 whitespace-nowrap rounded-full text-[13px] sm:text-[14px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
   const scrollRow = 'flex-1 min-w-0 flex gap-0.5 overflow-x-auto no-scrollbar p-1 rounded-full bg-grouped';
 
@@ -84,7 +88,8 @@ export const FlowCycleBar: React.FC<FlowCycleBarProps> = ({ data, mode, selectio
     <div className="w-full rounded-[28px] bg-card p-3 sm:p-4 text-[11px] sm:text-[13px] my-4 font-apple select-none space-y-2">
       {/* 快速選擇 */}
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[15px] sm:text-[17px] text-label">流運</span>
+        <CollapseButton collapsed={collapsed} onToggle={toggle} label="流運選單" />
+        <span className="flex-1 min-w-0 whitespace-nowrap text-[15px] sm:text-[17px] text-label">流運</span>
         <button
           type="button"
           onClick={clearAll}
@@ -118,6 +123,7 @@ export const FlowCycleBar: React.FC<FlowCycleBarProps> = ({ data, mode, selectio
         )}
       </div>
 
+      {!collapsed && (<>
       {/* 大限 */}
       <div className="flex items-center gap-2">
         <RowLabel>大限</RowLabel>
@@ -217,6 +223,7 @@ export const FlowCycleBar: React.FC<FlowCycleBarProps> = ({ data, mode, selectio
           </div>
         </>
       )}
+      </>)}
     </div>
   );
 };

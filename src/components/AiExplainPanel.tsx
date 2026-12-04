@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, KeyRound, Square, RotateCw, Trash2 } from 'lucide-react';
+import { Sparkles, KeyRound, Square, RotateCw, Trash2, ArrowUp } from 'lucide-react';
 import type { ChartTabMode, EarthlyBranch, ZiweiChartData } from '../types/ziwei';
 import {
   AiExplainError,
@@ -7,6 +7,10 @@ import {
   buildChartContext,
   buildQuestion,
   explainChart,
+  loadThreads,
+  saveThread,
+  threadKey,
+  TOPICS,
   listGeminiModels,
   pickDefaultModel,
   testGeminiModel,
@@ -15,7 +19,12 @@ import {
   type AiSettings,
   type ExplainHandle,
   type GeminiModel,
+  type Threads,
+  type TopicId,
+  type Turn,
 } from '../utils/aiExplain';
+
+const FOLLOW_UP_MAX = 5; // 每段解說最多追問幾次
 
 interface AiExplainPanelProps {
   chart: ZiweiChartData;
@@ -80,9 +89,13 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
   // 查詢成功但清單是空的：改成讓使用者自己輸入模型名稱
   const [manualModel, setManualModel] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
-  const [answeredFor, setAnsweredFor] = useState('');
+  // 解說紀錄：同一個畫面、同一個問題看過就直接顯示，不再花額度
+  const [threads, setThreads] = useState<Threads>(loadThreads);
+  const [topic, setTopic] = useState<TopicId | null>(null);
+  // 正在跑的那一段 (畫面換了也繼續顯示，直到跑完)
+  const [live, setLive] = useState<{ key: string; turns: Turn[] } | null>(null);
+  const [followUp, setFollowUp] = useState('');
   const handleRef = useRef<ExplainHandle | null>(null);
 
   // 離開頁面時停掉還在跑的請求
@@ -91,28 +104,47 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
   const selected = selectedBranch ? chart.palaces.find((p) => p.branch === selectedBranch) : null;
   const context = buildChartContext(chart, mode, selectedBranch);
   const busy = phase === 'thinking' || phase === 'streaming';
-  const stale = !!answer && answeredFor !== context && !busy;
-
   const ready = aiReady(settings);
 
-  const run = () => {
-    if (!ready || busy) return;
+  const keyFor = (t: TopicId | null) => threadKey(context, buildQuestion(chart, mode, selectedBranch, t));
+  const currentKey = keyFor(topic);
+  // 跑的時候顯示正在跑的；否則顯示這個畫面存過的
+  const shown = busy && live ? live : live?.key === currentKey ? live : threads[currentKey] ? { key: currentKey, turns: threads[currentKey].turns } : null;
+  const answerTurns = shown?.turns ?? [];
+  const hasAnswer = answerTurns.some((t) => t.role === 'model' && t.text);
+  // 顯示的是之前存的紀錄 (不是這次開頁面後跑的)
+  const fromCache = !busy && !!shown && live?.key !== shown.key;
+  const followUps = answerTurns.filter((t) => t.role === 'user').length - 1;
+
+  const send = (key: string, turns: Turn[]) => {
     handleRef.current?.abort();
     setPhase('thinking');
-    setAnswer('');
     setError('');
-    setAnsweredFor(context);
-    const handle = explainChart(settings, context, buildQuestion(chart, mode, selectedBranch), (full) => {
+    setLive({ key, turns });
+    let full = ''; // 串流到目前的全文，跑完時存進紀錄
+    const handle = explainChart(settings, context, turns, (text) => {
+      full = text;
       setPhase('streaming');
-      setAnswer(full);
+      setLive({ key, turns: [...turns, { role: 'model', text }] });
     });
     handleRef.current = handle;
     handle.done.then(
-      () => { if (handleRef.current === handle) setPhase('done'); },
+      () => {
+        if (handleRef.current !== handle) return;
+        setPhase('done');
+        if (full) setThreads(saveThread(key, [...turns, { role: 'model', text: full }]));
+      },
       (e: unknown) => {
         if (handleRef.current !== handle) return;
         setPhase('error');
         setError(e instanceof AiExplainError ? e.message : '發生未知錯誤');
+        // 追問失敗：把問題放回輸入框，對話退回上一步
+        if (turns.length > 1) {
+          setFollowUp(turns[turns.length - 1].text);
+          setLive({ key, turns: turns.slice(0, -1) });
+        } else {
+          setLive(null);
+        }
         // 金鑰錯或模型不能用：直接打開設定，模型的話順便重新查清單
         if (e instanceof AiExplainError && (e.kind === 'auth' || e.kind === 'model')) {
           setKeyDraft('');
@@ -124,10 +156,31 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
     );
   };
 
+  /** 解說；看過的直接顯示紀錄，force 才重新問 */
+  const run = (t: TopicId | null = topic, force = false) => {
+    if (!ready || busy) return;
+    setTopic(t);
+    setError('');
+    const key = keyFor(t);
+    if (!force && threads[key]) {
+      setLive(null);
+      setPhase('done');
+      return;
+    }
+    send(key, [{ role: 'user', text: buildQuestion(chart, mode, selectedBranch, t) }]);
+  };
+
+  const ask = () => {
+    const q = followUp.trim();
+    if (!q || !shown || busy || followUps >= FOLLOW_UP_MAX) return;
+    setFollowUp('');
+    send(shown.key, [...shown.turns, { role: 'user', text: q }]);
+  };
+
   const stop = () => {
     handleRef.current?.abort();
     handleRef.current = null;
-    setPhase(answer ? 'done' : 'idle');
+    setPhase(hasAnswer ? 'done' : 'idle');
   };
 
   const commit = (next: AiSettings) => {
@@ -223,9 +276,9 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
                 <Square className="w-4 h-4" /> 停止
               </button>
             ) : (
-              <button type="button" onClick={run} className={`flex-1 sm:flex-none ${primary}`}>
-                {answer ? <RotateCw className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
-                {answer ? '重新解說' : '解說目前畫面'}
+              <button type="button" onClick={() => run(topic, hasAnswer)} className={`flex-1 sm:flex-none ${primary}`}>
+                {hasAnswer ? <RotateCw className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                {hasAnswer ? '重新解說' : '解說目前畫面'}
               </button>
             )}
             <button
@@ -322,13 +375,54 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
         </div>
       )}
 
-      {!showKeyForm && phase === 'idle' && !answer && (
-        <p className="mt-4 text-[14px] text-label3 leading-relaxed">
-          先點一個宮位、選好流運，再按「解說目前畫面」。AI 只會收到命盤的星曜與宮位，不會收到姓名、生日和備註。
+      {!showKeyForm && (
+        <div className="mt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span className="shrink-0 text-[13px] text-label3 mr-1">只看</span>
+          {[{ id: null, label: '整體' }, ...TOPICS].map((t) => {
+            const on = topic === t.id;
+            const seen = !!threads[keyFor(t.id)];
+            return (
+              <button
+                key={t.label}
+                type="button"
+                disabled={busy}
+                aria-pressed={on}
+                onClick={() => run(t.id)}
+                title={seen ? '解說過了，點一下直接看' : `解說目前時程的${t.label}`}
+                className={`shrink-0 h-9 px-4 rounded-full text-[14px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  on ? 'bg-panel text-white dark:bg-accent dark:text-on-accent' : 'bg-grouped text-label enabled:hover:bg-fill'
+                }`}
+              >
+                {t.label}{seen && !on ? ' ✓' : ''}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!showKeyForm && phase !== 'thinking' && !hasAnswer && (
+        <p className="mt-3 text-[14px] text-label3 leading-relaxed">
+          先選好流運（或點一個宮位），再按「解說目前畫面」或上面的「只看」。AI 只會收到命盤的星曜與宮位，不會收到姓名、生日和備註。
         </p>
       )}
 
       {error && <p role="alert" className="mt-4 text-[14px] text-danger">{error}</p>}
+
+      {hasAnswer && (
+        <div aria-live="polite" className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-label2">
+          {fromCache && !busy && (
+            <p className="text-[12px] text-label3">之前解說過這個畫面，直接顯示紀錄（沒有再用額度）。要新的請按「重新解說」。</p>
+          )}
+          {answerTurns.slice(1).map((t, i) =>
+            t.role === 'user' ? (
+              <p key={i} className="ml-auto w-fit max-w-[85%] mt-4 rounded-[18px] bg-grouped px-4 py-2 text-label">{t.text}</p>
+            ) : (
+              <div key={i} className="space-y-2.5">{renderAnswer(t.text)}</div>
+            ),
+          )}
+          {phase === 'streaming' && <span aria-hidden className="inline-block w-2 h-4 align-middle bg-label3 animate-pulse" />}
+        </div>
+      )}
 
       {phase === 'thinking' && (
         <p role="status" className="mt-4 flex items-center gap-2 text-[14px] text-label3">
@@ -336,16 +430,34 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
         </p>
       )}
 
-      {answer && (
-        <div aria-live="polite" className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-label2">
-          {stale && (
-            <p className="rounded-[14px] bg-grouped px-3 py-2 text-[13px] text-label3">
-              畫面已經換了（宮位、盤面或流運不同），這份解說是之前的畫面。按「重新解說」看新的。
-            </p>
-          )}
-          {renderAnswer(answer)}
-          {phase === 'streaming' && <span aria-hidden className="inline-block w-2 h-4 align-middle bg-label3 animate-pulse" />}
-        </div>
+      {/* 追問 */}
+      {!showKeyForm && hasAnswer && !busy && shown?.key === currentKey && (
+        followUps < FOLLOW_UP_MAX ? (
+          <form
+            className="mt-4 flex items-center gap-2"
+            onSubmit={(e) => { e.preventDefault(); ask(); }}
+          >
+            <input
+              type="text"
+              value={followUp}
+              onChange={(e) => setFollowUp(e.target.value)}
+              maxLength={200}
+              placeholder="還想問什麼？例如：要注意哪幾個月？"
+              aria-label="追問"
+              className="flex-1 min-w-0 h-11 rounded-full bg-grouped px-5 text-[15px] text-label placeholder:text-label3 outline-none focus:ring-2 focus:ring-accent"
+            />
+            <button
+              type="submit"
+              disabled={!followUp.trim()}
+              aria-label="送出追問"
+              className="shrink-0 w-11 h-11 rounded-full bg-accent text-on-accent flex items-center justify-center cursor-pointer enabled:hover:brightness-95 enabled:active:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ArrowUp className="w-5 h-5" />
+            </button>
+          </form>
+        ) : (
+          <p className="mt-4 text-[13px] text-label3">這段已經追問 {FOLLOW_UP_MAX} 次，要再問請按「重新解說」開新的一段。</p>
+        )
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { calculateZiweiChart, applyFlowSelection, getDefaultDecadeKey } from './utils/ziweiEngine';
-import type { ZiweiChartData, BirthInput, ChartTabMode, FlowSelection, EarthlyBranch } from './types/ziwei';
+import type { ZiweiChartData, BirthInput, ChartTabMode, FlowSelection, EarthlyBranch, PalaceName } from './types/ziwei';
 import { getBirthInput, type SavedRecord } from './utils/records';
 import { APP_VERSION, BUILD_TIME } from './utils/appVersion';
 import { ZiweiGrid } from './components/ZiweiGrid';
@@ -9,6 +9,8 @@ import { RecentCharts } from './components/RecentCharts';
 import { AiExplainPanel } from './components/AiExplainPanel';
 import { DataStorageManager } from './components/DataStorageManager';
 import { FlowCycleBar } from './components/FlowCycleBar';
+import { YearTimeline } from './components/YearTimeline';
+import { PalaceGuide } from './components/PalaceGuide';
 import { BottomControlBar } from './components/BottomControlBar';
 import { InfoModals } from './components/InfoModals';
 import { Sun, Moon, HelpCircle, Info } from 'lucide-react';
@@ -69,6 +71,15 @@ export function App() {
   );
   const chartData = useMemo(() => applyFlowSelection(baseChart, effectiveSel), [baseChart, effectiveSel]);
   const [selectedBranch, setSelectedBranch] = useState<EarthlyBranch | null>(null);
+  // 年份時間線點某一方面時，要求命盤選那一宮
+  const [selectRequest, setSelectRequest] = useState<{ branch: EarthlyBranch; n: number } | null>(null);
+  const selectedPalaceName = baseChart.palaces.find((p) => p.branch === selectedBranch)?.name ?? null;
+  const selectPalaceByName = (name: PalaceName) => {
+    const p = baseChart.palaces.find((x) => x.name === name);
+    if (!p) return;
+    setSelectRequest((r) => ({ branch: p.branch, n: (r?.n ?? 0) + 1 }));
+    document.getElementById('ziwei-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [infoModalTab, setInfoModalTab] = useState<'help' | 'about' | null>(null);
 
   const handleCalculate = (input: BirthInput) => {
@@ -205,14 +216,20 @@ export function App() {
           </div>
         </section>
 
-        <div className="w-full mt-5">
-          <ZiweiGrid data={chartData} mode={tabMode} onShift={handleShift} onModeChange={setTabMode} onSelectedChange={setSelectedBranch} />
+        <div id="ziwei-grid" className="w-full mt-5 scroll-mt-20">
+          <ZiweiGrid data={chartData} mode={tabMode} onShift={handleShift} onModeChange={setTabMode} onSelectedChange={setSelectedBranch} selectRequest={selectRequest} />
         </div>
+
+        {/* 點宮位的白話說明 */}
+        <PalaceGuide data={baseChart} selectedBranch={selectedBranch} />
 
         {/* 流運選單 */}
         <div className="w-full max-w-5xl">
           <FlowCycleBar data={baseChart} mode={tabMode} selection={effectiveSel} onChange={setFlowSel} />
         </div>
+
+        {/* 年份時間線：點年份就切到那一年的流年 */}
+        <YearTimeline data={baseChart} selection={effectiveSel} onChange={setFlowSel} selectedPalace={selectedPalaceName} onSelectPalace={selectPalaceByName} />
 
         {/* AI 解說目前畫面 */}
         <AiExplainPanel chart={chartData} mode={tabMode} selectedBranch={selectedBranch} />
