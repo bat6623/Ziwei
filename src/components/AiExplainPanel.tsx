@@ -8,6 +8,7 @@ import {
   buildQuestion,
   explainChart,
   loadThreads,
+  clearThreads,
   saveThread,
   threadKey,
   TOPICS,
@@ -367,6 +368,15 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
               <button type="button" onClick={() => { setEditingKey(false); setKeyDraft(''); setError(''); }} className={`flex-1 sm:flex-none ${outline}`}>取消</button>
             )}
           </div>
+          {Object.keys(threads).length > 0 && (
+            <button
+              type="button"
+              onClick={() => { clearThreads(); setThreads({}); setLive(null); setPhase('idle'); }}
+              className="h-9 px-4 rounded-full text-[13px] text-label2 hover:bg-fill active:bg-fill2 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> 清除這台裝置的 AI 解說紀錄（{Object.keys(threads).length} 段）
+            </button>
+          )}
           {settings.geminiKey && (
             <button type="button" onClick={removeKey} className="h-9 px-4 rounded-full text-[13px] text-danger hover:bg-danger/10 active:bg-danger/20 flex items-center gap-1.5 cursor-pointer">
               <Trash2 className="w-3.5 h-3.5" /> 刪除已存的 Gemini 金鑰
@@ -376,8 +386,9 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
       )}
 
       {!showKeyForm && (
-        <div className="mt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <span className="shrink-0 text-[13px] text-label3 mr-1">只看</span>
+        <div className="mt-4">
+          <p className="text-[13px] text-label3">只看</p>
+          <div className="mt-1.5 grid grid-cols-5 gap-1.5">
           {[{ id: null, label: '整體' }, ...TOPICS].map((t) => {
             const on = topic === t.id;
             const seen = !!threads[keyFor(t.id)];
@@ -389,7 +400,7 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
                 aria-pressed={on}
                 onClick={() => run(t.id)}
                 title={seen ? '解說過了，點一下直接看' : `解說目前時程的${t.label}`}
-                className={`shrink-0 h-9 px-4 rounded-full text-[14px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`h-9 px-1 rounded-full text-[14px] whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   on ? 'bg-panel text-white dark:bg-accent dark:text-on-accent' : 'bg-grouped text-label enabled:hover:bg-fill'
                 }`}
               >
@@ -397,6 +408,7 @@ export const AiExplainPanel: React.FC<AiExplainPanelProps> = ({ chart, mode, sel
               </button>
             );
           })}
+          </div>
         </div>
       )}
 

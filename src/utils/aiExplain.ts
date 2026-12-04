@@ -175,6 +175,15 @@ export function loadThreads(): Threads {
   }
 }
 
+/** 刪掉這台裝置上所有的解說紀錄 */
+export function clearThreads(): void {
+  try {
+    localStorage.removeItem(THREADS_KEY);
+  } catch {
+    // 沒存過或不能存，都當作已清除
+  }
+}
+
 /** 存一段完成的對話；回傳整理後 (超過上限就刪最舊的) 的全部紀錄 */
 export function saveThread(key: string, turns: Turn[]): Threads {
   const all = { ...loadThreads(), [key]: { turns, at: Date.now() } };

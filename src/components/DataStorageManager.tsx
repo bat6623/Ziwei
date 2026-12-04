@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { ZiweiChartData } from '../types/ziwei';
 import { Image as ImageIcon, Pencil, Trash2, X, Download, History, Upload, FolderDown, RefreshCw } from 'lucide-react';
-import html2canvas from 'html2canvas-pro';
 import { loadRecords, saveRecords, toRecord, NOTE_MAX, type SavedRecord } from '../utils/records';
 import { exportRecords, mergeRecords, parseBackupFile } from '../utils/backup';
 import { maskName } from '../utils/maskName';
@@ -10,7 +9,37 @@ interface DataStorageManagerProps {
   currentChart: ZiweiChartData;
   /** 目前的盤面種類，放進匯出圖片的檔名 */
   modeLabel: string;
+  /** 目前選的時程 (完整說明，畫在圖片上方)；沒選就是本命盤 */
+  flowInfo?: string;
+  /** 時程的短名稱，放進檔名，例如「2026流年」 */
+  flowShort: string;
   onLoadRecord: (record: SavedRecord) => void;
+}
+
+/** 在命盤圖上方加一條標題：盤面種類＋所選時程，傳給別人才看得懂是哪一段 */
+function withCaption(shot: HTMLCanvasElement, bg: string, title: string, flow: string): HTMLCanvasElement {
+  const css = getComputedStyle(document.body);
+  const label = css.getPropertyValue('--c-label').trim() || '#1c1c1e';
+  const label3 = css.getPropertyValue('--c-label3').trim() || '#8a8a8e';
+  const font = css.fontFamily || 'sans-serif';
+  const k = shot.width / 400; // 依圖片寬度等比放大字級
+  const pad = Math.round(14 * k);
+  const head = Math.round(52 * k);
+  const out = document.createElement('canvas');
+  out.width = shot.width;
+  out.height = shot.height + head;
+  const ctx = out.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = label3;
+  ctx.font = `${Math.round(11 * k)}px ${font}`;
+  ctx.fillText(title, pad, Math.round(9 * k), out.width - pad * 2);
+  ctx.fillStyle = label;
+  ctx.font = `600 ${Math.round(15 * k)}px ${font}`;
+  ctx.fillText(flow, pad, Math.round(25 * k), out.width - pad * 2);
+  ctx.drawImage(shot, 0, head);
+  return out;
 }
 
 type Status = { kind: 'idle' | 'busy' | 'ok' | 'error'; text: string };
@@ -30,7 +59,7 @@ const circleIcon = 'shrink-0 w-11 h-11 rounded-full border border-separator flex
 const pillPrimary = 'h-11 px-5 rounded-full bg-accent text-on-accent text-[15px] font-medium hover:brightness-95 active:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer';
 const pillOutline = 'h-11 px-5 rounded-full border border-separator text-[15px] text-label hover:bg-fill active:bg-fill2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer';
 
-export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentChart, modeLabel, onLoadRecord }) => {
+export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentChart, modeLabel, flowInfo, flowShort, onLoadRecord }) => {
   const [records, setRecords] = useState<SavedRecord[]>(loadRecords);
   const [status, setStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [isExportingImage, setIsExportingImage] = useState(false);
@@ -122,17 +151,20 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
         return;
       }
       const bg = getComputedStyle(document.body).getPropertyValue('--c-card').trim() || '#ffffff';
-      const canvas = await html2canvas(gridEl, { backgroundColor: bg, scale: 2, useCORS: true, logging: false });
+      // 產圖工具很大，按下匯出才載入，平常打開網站比較快
+      const { default: html2canvas } = await import('html2canvas-pro');
+      const shot = await html2canvas(gridEl, { backgroundColor: bg, scale: 2, useCORS: true, logging: false });
+      const canvas = withCaption(shot, bg, `紫微命盤・${modeLabel}`, flowInfo ?? '本命盤');
       setPreviewImage(canvas.toDataURL('image/png'));
 
       // 手機支援系統分享選單時直接叫出來
       if (navigator.share && navigator.canShare) {
         canvas.toBlob(async (blob) => {
           if (!blob) return;
-          const file = new File([blob], `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}.png`, { type: 'image/png' });
+          const file = new File([blob], `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}_${flowShort}.png`, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
             try {
-              await navigator.share({ title: `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}`, files: [file] });
+              await navigator.share({ title: `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}_${flowShort}`, files: [file] });
             } catch {
               // 使用者關掉分享選單
             }
@@ -151,7 +183,7 @@ export const DataStorageManager: React.FC<DataStorageManagerProps> = ({ currentC
     if (!previewImage) return;
     const link = document.createElement('a');
     link.href = previewImage;
-    link.download = `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}.png`;
+    link.download = `紫微命盤_${maskName(currentChart.userInfo.name)}_${modeLabel}_${flowShort}.png`;
     link.click();
   };
 

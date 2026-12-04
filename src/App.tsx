@@ -143,7 +143,7 @@ export function App() {
       {/* 頂部導覽列：炭灰膠囊 */}
       <header className="sticky top-0 z-40 px-2 sm:px-4 pt-2 sm:pt-3">
         <div className="dark island max-w-6xl mx-auto h-14 sm:h-16 rounded-full bg-card text-label flex items-center gap-1.5 sm:gap-2 pl-2 pr-2 shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
-          <img src={`${import.meta.env.BASE_URL}icons/logo.png`} alt="紫微斗數" width={44} height={44} className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover" />
+          <img src={`${import.meta.env.BASE_URL}icons/logo.webp`} alt="紫微斗數" width={44} height={44} className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover" />
           <span className="pl-1 sm:px-2 text-[15px] sm:text-[17px] text-label whitespace-nowrap">紫微斗數</span>
 
 
@@ -229,13 +229,19 @@ export function App() {
         </div>
 
         {/* 年份時間線：點年份就切到那一年的流年 */}
-        <YearTimeline data={baseChart} selection={effectiveSel} onChange={setFlowSel} selectedPalace={selectedPalaceName} onSelectPalace={selectPalaceByName} />
+        <YearTimeline data={baseChart} mode={tabMode} selection={effectiveSel} onChange={setFlowSel} selectedPalace={selectedPalaceName} onSelectPalace={selectPalaceByName} />
 
         {/* AI 解說目前畫面 */}
         <AiExplainPanel chart={chartData} mode={tabMode} selectedBranch={selectedBranch} />
 
         {/* 儲存與 iCloud 備份 */}
-        <DataStorageManager currentChart={baseChart} modeLabel={{ feixing: '飛星盤', sanhe: '三合盤', sihua: '四化盤' }[tabMode]} onLoadRecord={handleLoadRecord} />
+        <DataStorageManager
+          currentChart={baseChart}
+          modeLabel={{ feixing: '飛星盤', sanhe: '三合盤', sihua: '四化盤' }[tabMode]}
+          flowInfo={chartData.userInfo.activeFlowCycleInfo}
+          flowShort={effectiveSel.year !== null ? `${effectiveSel.year}流年` : effectiveSel.decadeKey === 'child' ? '童限' : effectiveSel.decadeKey ? `${effectiveSel.decadeKey}歲大限` : '本命'}
+          onLoadRecord={handleLoadRecord}
+        />
 
         <p className="mb-2 text-[12px] text-label3">
           版本 {APP_VERSION} · {BUILD_TIME} 建置

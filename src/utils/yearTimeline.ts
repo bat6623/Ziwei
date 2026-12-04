@@ -1,5 +1,5 @@
 import type { FlowSelection, Mutagen, PalaceName, ZiweiChartData } from '../types/ziwei';
-import { FOUR_MUTAGENS_MAP, getDecadeList, getFlowYears } from './ziweiEngine';
+import { FOUR_MUTAGENS_MAP, getDecadeList, getFlowMonth, getFlowYears, LUNAR_MONTH_LABELS } from './ziweiEngine';
 
 // 年份時間線：每一年看「流年四化落在哪一宮」與「流年命宮」，給各方面一個走向。
 // 規則是簡化判讀，不是統一標準；畫面上會講明。
@@ -59,7 +59,7 @@ export interface TimelineYear {
 
 const ORDER: PalaceName[] = ['命宮', '兄弟', '夫妻', '子女', '財帛', '疾厄', '遷移', '交友', '官祿', '田宅', '福德', '父母'];
 
-function markYear(chart: ZiweiChartData, y: { stem: string; branch: string }): YearMark[] {
+function markYear(chart: ZiweiChartData, y: { stem: string; branch: string }, unit = '今年'): YearMark[] {
   const palaceOfStar = (name: string) =>
     chart.palaces.find((p) => [...p.mainStars, ...p.luckyStars].some((s) => s.name === name))?.name;
   const hits = new Map<PalaceName, Mutagen[]>();
@@ -83,7 +83,7 @@ function markYear(chart: ZiweiChartData, y: { stem: string; branch: string }): Y
       text = [...new Set(ms.map((m) => PHRASE[m][area]))].slice(0, 2).join('、');
     } else if (isFocus) {
       tone = 'focus';
-      text = '今年這方面的事比較多';
+      text = `${unit}這方面的事比較多`;
     }
     return { palace: name, domain: DOMAIN[name], tone, text, isFocus };
   });
@@ -101,3 +101,20 @@ export function buildTimeline(chart: ZiweiChartData): TimelineYear[] {
 export const selectionForYear = (y: TimelineYear): FlowSelection => ({
   decadeKey: y.decadeKey, year: y.year, month: null, day: null, hour: null,
 });
+
+export interface TimelineMonth {
+  month: number; // 1-12 (農曆)
+  label: string; // 正月…
+  stem: string; // 月的干支，例如「壬辰」
+  marks: YearMark[];
+}
+
+/** 某一年的 12 個流月 (同一套規則，換成流月的四化與流月命宮) */
+export function buildMonths(chart: ZiweiChartData, year: number): TimelineMonth[] {
+  return LUNAR_MONTH_LABELS.map((label, i) => {
+    const m = getFlowMonth(chart, year, i + 1);
+    // 月支固定：正月寅、二月卯…
+    const zhi = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'][(i + 2) % 12];
+    return { month: i + 1, label, stem: `${m.stem}${zhi}`, marks: markYear(chart, m, '這個月') };
+  });
+}

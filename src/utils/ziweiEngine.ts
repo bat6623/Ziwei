@@ -787,6 +787,14 @@ export function getFlowYears(chart: ZiweiChartData, decadeKey: string) {
   return years;
 }
 
+/** 流月：這個月的天干 (看四化) 與流月命宮所在的地支 (跟 applyFlowSelection 同一套算法) */
+export function getFlowMonth(chart: ZiweiChartData, year: number, month: number): { stem: HeavenlyStem; branch: EarthlyBranch } {
+  const y = yearGanZhi(year);
+  const ziDouIdx = ZHI_ORDER.indexOf(chart.userInfo.ziDou);
+  const monthBranch = (ziDouIdx + ZHI_ORDER.indexOf(y.branch) + month - 1) % 12; // 流年斗君起正月
+  return { stem: STEMS[(TIGER_MONTH_STEM_START[y.stem] + month - 1) % 10], branch: ZHI_ORDER[monthBranch] };
+}
+
 // 流年某月的天數 (農曆)；查不到就回 30
 export function getLunarMonthDayCount(year: number, month: number): number {
   try {
